@@ -156,6 +156,18 @@ Both are governed like any other operation. With any policy registered on the ac
 ```javascript
 // USDC has 6 decimals, so 50_000n is 0.05 USDC. Addresses can arrive in any letter
 // case, so the rule compares them lowercased (USDC_ADDRESS and SELLER_ADDRESS are lowercase).
+// The signer signs the struct that `types` describes, so the rule pins it whole.
+const TRANSFER_WITH_AUTHORIZATION_TYPES = JSON.stringify({
+  TransferWithAuthorization: [
+    { name: 'from', type: 'address' },
+    { name: 'to', type: 'address' },
+    { name: 'value', type: 'uint256' },
+    { name: 'validAfter', type: 'uint256' },
+    { name: 'validBefore', type: 'uint256' },
+    { name: 'nonce', type: 'bytes32' }
+  ]
+})
+
 policies.register({
   id: 'x402-guard',
   name: 'x402 guard',
@@ -174,10 +186,15 @@ policies.register({
       operation: 'signTypedData',
       action: 'ALLOW',
       conditions: [async ({ args, account }) =>
-        args[0].primaryType === 'TransferWithAuthorization' &&
+        JSON.stringify(args[0].types) === TRANSFER_WITH_AUTHORIZATION_TYPES &&
+        args[0].domain.chainId === 84532 && // Base Sepolia
+        args[0].domain.name === 'USDC' &&
+        args[0].domain.version === '2' &&
         args[0].domain.verifyingContract.toLowerCase() === USDC_ADDRESS &&
         args[0].message.to.toLowerCase() === SELLER_ADDRESS &&
         args[0].message.value <= 50_000n &&
+        // valid for at most 5 minutes from now
+        args[0].message.validBefore <= BigInt(Math.floor(Date.now() / 1000) + 300) &&
         args[0].message.from.toLowerCase() === (await account.getAddress()).toLowerCase()]
     }
   ]
@@ -187,7 +204,7 @@ policies.register({
 Things to know:
 
 - **Amounts are `bigint`.** `args[0].intent.amount` and `args[0].message.value` arrive as `bigint`, so compare them with `bigint` values.
-- **Keep the `signTypedData` rule narrow.** The engine cannot tell whether a `signTypedData` call comes from the x402 protocol or from your own code. A rule that allows every `signTypedData`, or a `'*'` baseline, lets code sign a `TransferWithAuthorization` without going through `authorizePayment` and the limits behind it. Check `primaryType`, the token (`domain.verifyingContract`), the recipient and the value, as above.
+- **Keep the `signTypedData` rule narrow.** The engine cannot tell whether a `signTypedData` call comes from the x402 protocol or from your own code. A rule that allows every `signTypedData`, or a `'*'` baseline, lets code sign a `TransferWithAuthorization` without going through `authorizePayment` and the limits behind it. The signer ignores `primaryType` and signs the struct that `types` describes, so a check on `primaryType` alone lets through any other struct, such as a USDC `Permit`, labelled `TransferWithAuthorization`. Check `types` itself, the whole domain (`chainId`, `name`, `version` and the token in `verifyingContract`), the recipient, the value and how long the authorization stays valid, as above.
 - **Rules do not know which protocol or label they apply to.** An `authorizePayment` rule applies to every x402 protocol on the account; read `args[0].intent.network` to tell them apart.
 - **The protocol is always built on the governed account**, however you registered it. Unlike the other protocol types, registering it with `wdk.registerProtocol` does not give it the raw account, so it cannot read `_`-prefixed members such as `account._config`. Its `authorizePayment` should also be its only public method: any other public method is governed and denied by default.
 - **`simulate` only sees `authorizePayment`.** `account.simulate.getX402Protocol(label).authorizePayment(request)` evaluates the first operation and builds the protocol without calling its methods, so an `ALLOW` there does not promise the signature will pass. To check the signature, call `account.simulate.signTypedData(typedData)`.
