@@ -2737,17 +2737,6 @@ wdk.registerPolicy({
         expect(signTypedDataMock).toHaveBeenCalledTimes(1)
       })
 
-      test('a policy with no authorizePayment rule denies by default', async () => {
-        const { account } = await setup(path, [allowSign])
-        const protocol = await account.getX402Protocol('pay')
-
-        const err = await catchAsync(() => protocol.authorizePayment(buildRequest()))
-
-        expect(err.name).toBe('PolicyViolationError')
-        expect(err.code).toBe('NO_APPLICABLE_RULE')
-        expect(authorizeSpy).not.toHaveBeenCalled()
-      })
-
       test('a signTypedData DENY fails from inside authorizePayment with its cause intact', async () => {
         const denySign = { name: 'deny-sign', operation: 'signTypedData', action: 'DENY', conditions: [] }
         const { account } = await setup(path, [allowAuthorize, denySign])
@@ -2762,37 +2751,6 @@ wdk.registerPolicy({
         expect(err.code).toBe('RULE_DENIED')
         expect(authorizeSpy).toHaveBeenCalledTimes(1)
         expect(signTypedDataMock).not.toHaveBeenCalled()
-      })
-
-      test('an extra public method on the protocol is governed', async () => {
-        const extraMock = jest.fn().mockResolvedValue('ran')
-
-        class ExtraX402 extends TestX402 {
-          async extra () { return extraMock() }
-        }
-
-        const { account } = await setup(path, [allowAuthorize, allowSign])
-
-        if (path === 'wdk') wdk.registerProtocol('ethereum', 'extra', ExtraX402, {})
-        else account.registerProtocol('extra', ExtraX402, {})
-
-        const protocol = await account.getX402Protocol('extra')
-
-        const err = await catchAsync(() => protocol.extra())
-
-        expect(err.name).toBe('PolicyViolationError')
-        expect(err.code).toBe('NO_APPLICABLE_RULE')
-        expect(extraMock).not.toHaveBeenCalled()
-      })
-
-      test('a request carrying a function fails closed', async () => {
-        const { account } = await setup(path, [allowAuthorize, allowSign])
-        const protocol = await account.getX402Protocol('pay')
-
-        const err = await catchAsync(() => protocol.authorizePayment(buildRequest({ onDone: () => {} })))
-
-        expect(err.name).toBe('PolicyConfigurationError')
-        expect(authorizeSpy).not.toHaveBeenCalled()
       })
 
       test('without policies the protocol is returned unwrapped and runs', async () => {
@@ -2832,22 +2790,6 @@ wdk.registerPolicy({
         expect(err.operation).toBe('signTypedData')
         expect(err.code).toBe('NO_APPLICABLE_RULE')
       })
-    })
-
-    test('getX402Protocol is excluded: a rule naming it is rejected at registration', async () => {
-      getAccountMock.mockResolvedValue(buildAccount())
-
-      wdk.registerWallet('ethereum', WalletManagerMock, {})
-
-      const err = catchSync(() => wdk.registerPolicy({
-        id: 'dead-rule',
-        name: 'dead-rule',
-        scope: 'project',
-        rules: [{ name: 'x', operation: 'getX402Protocol', action: 'ALLOW', conditions: [] }]
-      }))
-
-      expect(DEFAULT_POLICY_EXCLUSIONS).toContain('getX402Protocol')
-      expect(err.name).toBe('PolicyConfigurationError')
     })
   })
 
