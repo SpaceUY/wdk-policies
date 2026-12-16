@@ -47,7 +47,7 @@ All 58 `wdk-*` repos under `tetherto` at audit time. "Surface" means account or 
 | Repo | Accounts? | Protocols? | Notes |
 |---|---|---|---|
 | wdk | no | no | This package (wdk-core). Hosts the policy engine; installs `registerProtocol` + protocol getters onto accounts — see Section B. |
-| wdk-wallet | yes (interfaces) | yes (bases) | `IWalletAccount*`, `WalletAccountReadOnly`, and all seven protocol base classes (`X402Protocol` comes from the x402 work and is not in upstream yet). |
+| wdk-wallet | yes (interfaces) | yes (bases) | `IWalletAccount*`, `WalletAccountReadOnly`, and all seven protocol base classes. |
 | wdk-wallet-aptos | yes | no | |
 | wdk-wallet-btc | yes | no | |
 | wdk-wallet-evm | yes | no | |
@@ -125,8 +125,6 @@ LIFECYCLE (must be excluded or the engine cannot compose):
 ```
 
 These are not wallet methods, but under deny-by-default the proxy sees them like any other callable. Governing them would deny `account.getSwapProtocol('velora')` and make protocol access impossible. `simulate` is an object, not a function, so it is never intercepted.
-
-`getX402Protocol` is excluded for one more reason: the proxy replaces every protocol getter with its own, so a rule naming the getter would never be evaluated, and `register` rejects it instead.
 
 ### wdk-wallet (base interfaces and protocol bases)
 
