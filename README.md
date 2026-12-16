@@ -193,7 +193,7 @@ policies.register({
         args[0].domain.verifyingContract.toLowerCase() === USDC_ADDRESS &&
         args[0].message.to.toLowerCase() === SELLER_ADDRESS &&
         args[0].message.value <= 50_000n &&
-        // valid for at most 5 minutes from now
+        // valid for at most 5 minutes from now: keep it at least the protocol's maxValiditySeconds
         args[0].message.validBefore <= BigInt(Math.floor(Date.now() / 1000) + 300) &&
         args[0].message.from.toLowerCase() === (await account.getAddress()).toLowerCase()]
     }
